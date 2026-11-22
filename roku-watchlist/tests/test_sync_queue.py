@@ -116,6 +116,17 @@ class QueueTests(unittest.TestCase):
         self.assertGreater(saved["synced_at"], metadata_at)
         self.assertEqual(data.sync_action(saved, now=metadata_at + 86401), "full")
 
+    def test_imdb_blocked_keeps_lists_and_refreshes_streaming(self):
+        self.seed(3)
+        with patch.object(data, "fetch_rated", side_effect=RuntimeError("IMDb respondeu 403")),              patch.object(data, "fetch_list") as fetch_list,              patch.object(data, "jw_lookup", return_value={"offers": []}) as lookup:
+            data.sync()
+        saved = common.load_json(self.path, {})
+        fetch_list.assert_not_called()
+        self.assertEqual(lookup.call_count, 3)
+        self.assertEqual(saved["lists"]["watchlist"], ["tt0000", "tt0001", "tt0002"])
+        self.assertEqual(saved["sync_result"]["outcome"], "partial")
+        self.assertTrue(any("IMDb" in p for p in saved["sync_result"]["problems"]))
+
     def test_real_failure_retains_partial_status_and_two_hour_backoff(self):
         cache = self.seed(1, fresh=True)
         cache.update(synced_at=time.time(), sync_result={"outcome": "partial", "finished_at": time.time(),

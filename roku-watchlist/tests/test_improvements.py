@@ -100,11 +100,11 @@ class SyncTests(unittest.TestCase):
         self.assertTrue(cache["sync_incomplete"])
         self.assertNotIn("full_synced_at", cache)
 
-    def test_imdb_failure_is_failed_and_preserves_titles(self):
+    def test_imdb_failure_is_partial_and_preserves_titles(self):
         with patch.object(data, "fetch_rated", side_effect=RuntimeError("offline")):
             data.sync()
         cache = common.load_json(self.path, {})
-        self.assertEqual(data.state["outcome"], "failed")
+        self.assertEqual(data.state["outcome"], "partial")
         self.assertEqual(cache["titles"]["tt1"], self.title)
 
     def test_justwatch_block_is_partial_and_keeps_old_offers(self):

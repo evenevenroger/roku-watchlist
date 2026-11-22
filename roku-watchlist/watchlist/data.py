@@ -105,14 +105,23 @@ def sync(force_offers=False, reserved=False, offers_only=False):
     try:
         cache = load_json(CACHE_PATH, {"titles": {}, "lists": {}, "offers": {}})
         cache.setdefault("metadata_synced_at", cache.get("synced_at") or 0)
+        rated_all = None
+        if not offers_only:
+            state["step"] = "Lendo as suas notas no IMDb"
+            try:
+                rated_all = fetch_rated(1)
+            except Exception as e:  # noqa: BLE001 — IMDb fora (ex.: 403): as listas ficam, o streaming continua
+                if not cache.get("lists"):
+                    raise
+                log.exception("não consegui ler o IMDb; sigo só com os serviços de streaming")
+                problems.append(f"Listas do IMDb mantidas sem atualizar ({e}).")
+                offers_only = True
         if offers_only:
             lists = cache.get("lists", {})
-            problems = cache_status(cache)["problems"]
+            problems = problems + [p for p in cache_status(cache)["problems"] if p not in problems]
             data_saved = bool(lists)
         else:
             lists = {}
-            state["step"] = "Lendo as suas notas no IMDb"
-            rated_all = fetch_rated(1)
             cache["my_ratings"] = {t["id"]: v for t, v in rated_all}
             if CONFIG.get("auto_lists", True):
                 try:
