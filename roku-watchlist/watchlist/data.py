@@ -79,17 +79,26 @@ def cache_status(cache, now=None):
             "incomplete": bool(coverage["pending"] or problems or outcome == "failed")}
 
 
+RETRY_SECONDS = 7200
+
+
+def imdb_interval():
+    """O IMDb (notas, listas, dados dos títulos) é lido uma vez por semana; o streaming segue a fila."""
+    return CONFIG.get("imdb_sync_days", 7) * 86400
+
+
 def sync_action(cache, now=None):
     """Retoma uma fila normal já; falhas de fonte mantêm o intervalo de duas horas."""
     now = time.time() if now is None else now
     status = cache_status(cache, now)
     attempted = (cache.get("sync_result") or {}).get("finished_at") or cache.get("sync_attempt_at") or 0
-    if status["problems"] or status["outcome"] == "failed":
-        return "full" if now - attempted >= 7200 else None
-    metadata_at = cache.get("metadata_synced_at", cache.get("synced_at")) or 0
-    if now - metadata_at >= 86400:
+    retry_ok = now - attempted >= RETRY_SECONDS
+    if status["outcome"] == "failed":
+        return "full" if retry_ok else None
+    imdb_at = cache.get("imdb_read_at") or cache.get("metadata_synced_at", cache.get("synced_at")) or 0
+    if now - imdb_at >= imdb_interval() and now - (cache.get("imdb_attempt_at") or 0) >= RETRY_SECONDS:
         return "full"
-    if status["pending_offers"]:
+    if status["pending_offers"] and (retry_ok or not status["problems"]):
         return "offers"
     return None
 
@@ -108,8 +117,10 @@ def sync(force_offers=False, reserved=False, offers_only=False):
         rated_all = None
         if not offers_only:
             state["step"] = "Lendo as suas notas no IMDb"
+            cache["imdb_attempt_at"] = time.time()
             try:
                 rated_all = fetch_rated(1)
+                cache["imdb_read_at"] = time.time()
             except Exception as e:  # noqa: BLE001 — IMDb fora (ex.: 403): as listas ficam, o streaming continua
                 if not cache.get("lists"):
                     raise

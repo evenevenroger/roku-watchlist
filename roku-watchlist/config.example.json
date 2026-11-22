@@ -106,5 +106,6 @@
     }
   ],
   "after_launch": {},
+  "imdb_sync_days": 7,
   "offers_max_age_days": 3
 }

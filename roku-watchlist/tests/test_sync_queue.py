@@ -104,7 +104,7 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(data.cache_status(cache)["outcome"], "success")
         self.assertFalse(data.cache_status(cache)["incomplete"])
 
-    def test_offer_resume_does_not_postpone_daily_metadata_refresh(self):
+    def test_offer_resume_does_not_postpone_weekly_imdb_refresh(self):
         cache = self.seed(1, fresh=True)
         metadata_at = time.time() - 86399
         cache.update(synced_at=metadata_at, metadata_synced_at=metadata_at, offers_queue=["tt0000"])
@@ -114,7 +114,8 @@ class QueueTests(unittest.TestCase):
         saved = common.load_json(self.path, {})
         self.assertEqual(saved["metadata_synced_at"], metadata_at)
         self.assertGreater(saved["synced_at"], metadata_at)
-        self.assertEqual(data.sync_action(saved, now=metadata_at + 86401), "full")
+        self.assertIsNone(data.sync_action(saved, now=metadata_at + 86401))
+        self.assertEqual(data.sync_action(saved, now=metadata_at + 7 * 86400 + 1), "full")
 
     def test_imdb_blocked_keeps_lists_and_refreshes_streaming(self):
         self.seed(3)
@@ -127,13 +128,30 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(saved["sync_result"]["outcome"], "partial")
         self.assertTrue(any("IMDb" in p for p in saved["sync_result"]["problems"]))
 
-    def test_real_failure_retains_partial_status_and_two_hour_backoff(self):
+    def test_partial_failure_waits_for_the_weekly_imdb_read(self):
         cache = self.seed(1, fresh=True)
         cache.update(synced_at=time.time(), sync_result={"outcome": "partial", "finished_at": time.time(),
                                                       "problems": ["Lista preservada sem atualizar: Séries"]})
         self.assertEqual(data.cache_status(cache)["outcome"], "partial")
         self.assertIsNone(data.sync_action(cache))
-        self.assertEqual(data.sync_action(cache, now=time.time() + 7201), "full")
+        self.assertIsNone(data.sync_action(cache, now=time.time() + 7201))
+        self.assertEqual(data.sync_action(cache, now=time.time() + 7 * 86400 + 1), "full")
+
+    def test_imdb_blocked_retries_every_two_hours_once_due(self):
+        cache = self.seed(1, fresh=True)
+        now = time.time()
+        cache.update(synced_at=now, imdb_read_at=now - 8 * 86400, imdb_attempt_at=now,
+                     sync_result={"outcome": "partial", "finished_at": now, "problems": ["IMDb respondeu 403"]})
+        self.assertIsNone(data.sync_action(cache, now=now + 60))
+        self.assertEqual(data.sync_action(cache, now=now + 7201), "full")
+
+    def test_problem_run_spaces_streaming_retries(self):
+        cache = self.seed(1)
+        now = time.time()
+        cache.update(synced_at=now, imdb_read_at=now,
+                     sync_result={"outcome": "partial", "finished_at": now, "problems": ["JustWatch fora"]})
+        self.assertIsNone(data.sync_action(cache, now=now + 60))
+        self.assertEqual(data.sync_action(cache, now=now + 7201), "offers")
 
     def test_old_in_memory_failure_cannot_override_persisted_success(self):
         cache = self.seed(1, fresh=True)
