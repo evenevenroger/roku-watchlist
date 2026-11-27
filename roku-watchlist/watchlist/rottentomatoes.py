@@ -59,8 +59,14 @@ def rt_scores(path):
     if not m:
         return {}
     d = json.loads(m.group(1))
-    return {"c": (d.get("criticsScore") or {}).get("score") or "",
-            "a": (d.get("audienceScore") or {}).get("score") or ""}
+    return {"c": score_of(d.get("criticsScore")), "a": score_of(d.get("audienceScore"))}
+
+
+def score_of(block):
+    """A nota em número, como texto ("95"). Em 11/2026 o RT trocou "score": "95" por "scorePercent": "95%"."""
+    block = block or {}
+    value = block.get("score") or block.get("scorePercent") or ""
+    return str(value).strip().rstrip("%").strip()
 
 
 def rt_search(item):
