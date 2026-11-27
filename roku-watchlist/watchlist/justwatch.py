@@ -125,7 +125,9 @@ def roku_link(service, roku, web, kind):
         # O Max no Roku só aceita o código do vídeo (que exige login); o JustWatch
         # traz o da página. Então vamos pela busca do Roku (ver roku_ui_search).
         return "search:61322"
-    return None
+    # Serviços sem link do JustWatch para o Roku (Belas Artes, Reserva Imovision): abre o app.
+    app = next((s.get("roku_app") for s in CONFIG["services"] if s["name"] == service), None)
+    return f"launch/{app}" if app else None
 
 
 def service_for(tech):

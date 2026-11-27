@@ -327,6 +327,8 @@ def track_availability(cache, ids):
     first_time = "avail" not in cache
     avail = cache.setdefault("avail", {})
     now = time.time()
+    # Serviço recém-assinado: o catálogo que ele já tinha não é novidade.
+    tracked = set(cache.get("avail_services") or {s for v in avail.values() for s in v})
     for tid in ids:
         o = cache["offers"].get(tid)
         if not o:
@@ -336,7 +338,8 @@ def track_availability(cache, ids):
         # título consultado pela 1ª vez: não sabemos quando chegou, então não é novidade
         known = not first_time and tid in avail
         seen = avail.get(tid, {})
-        avail[tid] = {s: seen.get(s, now if known else 0) for s in current}
+        avail[tid] = {s: seen.get(s, now if known and s in tracked else 0) for s in current}
+    cache["avail_services"] = sorted(tracked | {s["name"] for s in CONFIG.get("services", [])})
 
 
 def build_payload():

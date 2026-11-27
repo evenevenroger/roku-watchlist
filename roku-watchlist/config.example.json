@@ -103,6 +103,20 @@
       "match": [
         "paramountplus"
       ]
+    },
+    {
+      "name": "Belas Artes",
+      "match": [
+        "belasartesalacarte"
+      ],
+      "roku_app": "612495"
+    },
+    {
+      "name": "Reserva Imovision",
+      "match": [
+        "reservaimovision"
+      ],
+      "roku_app": "627376"
     }
   ],
   "after_launch": {},

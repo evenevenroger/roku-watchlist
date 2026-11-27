@@ -189,5 +189,32 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(justwatch.jw_lookup({"id": "tt1", "title": "Show"}), {"found": False, "offers": []})
 
 
+class NewServiceTests(unittest.TestCase):
+    SERVICES = [{"name": "Netflix", "match": ["netflix"]},
+                {"name": "Belas Artes", "match": ["belasartesalacarte"], "roku_app": "612495"}]
+
+    def offer(self, tech):
+        return {"tech": tech, "kind": "FLATRATE", "name": tech, "web": "", "roku": None}
+
+    def test_new_service_catalog_is_not_news_but_later_arrivals_are(self):
+        cache = {"offers": {"tt1": {"offers": [self.offer("belasartesalacarte")]},
+                            "tt2": {"offers": [self.offer("netflix")]}},
+                 "avail": {"tt1": {}, "tt2": {"Netflix": 0}}}
+        with patch.dict(common.CONFIG, {"services": self.SERVICES}):
+            data.track_availability(cache, ["tt1", "tt2"])
+            self.assertEqual(cache["avail"]["tt1"], {"Belas Artes": 0})
+            cache["offers"]["tt2"]["offers"].append(self.offer("belasartesalacarte"))
+            cache["offers"]["tt3"] = {"offers": [self.offer("belasartesalacarte")]}
+            cache["avail"]["tt3"] = {}
+            data.track_availability(cache, ["tt2", "tt3"])
+        self.assertGreater(cache["avail"]["tt2"]["Belas Artes"], 0)
+        self.assertGreater(cache["avail"]["tt3"]["Belas Artes"], 0)
+
+    def test_service_without_roku_link_opens_its_app(self):
+        with patch.dict(common.CONFIG, {"services": self.SERVICES}):
+            self.assertEqual(justwatch.roku_link("Belas Artes", None, "https://x", "movie"), "launch/612495")
+            self.assertIsNone(justwatch.roku_link("Netflix", None, "https://x", "movie"))
+
+
 if __name__ == "__main__":
     unittest.main()
